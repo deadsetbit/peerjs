@@ -127,8 +127,11 @@ The Gaming Couch client installs this fork from GitHub Packages and pins one exa
 **Token.** Publishing needs a GitHub personal access token (classic) with `write:packages`. The token in the client's `client/.npmrc` is an install token with only `read:packages`, so it can't publish. Put yours in this checkout's `.npmrc`, which git ignores:
 
 ```
+@deadsetbit:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=<token with write:packages>
 ```
+
+The first line matters for `npm dist-tag`, which ignores `publishConfig` in `package.json` and would otherwise send the tag to the public npm registry.
 
 **Versions.** Fork versions are `1.5.4-fork.reliable-data-channel.N`. The pull request that changes the code also bumps `version` in `package.json` to the next `N`.
 
