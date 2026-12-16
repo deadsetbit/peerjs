@@ -1,0 +1,102 @@
+name: Publish
+
+# Publishes the version in package.json on master to GitHub Packages as @deadsetbit/peerjs. It
+# authenticates with the run's GITHUB_TOKEN, which can write only the package linked to this
+# repository and ends with the run, so nobody needs a personal token. The README's "Publishing the
+# Gaming Couch fork" section has the order around it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Stop after listing what would be published
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a branch other than master
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Publish runs on master only, and this run is on $GITHUB_REF_NAME."
+          exit 1
+
+      # Only the three registry steps below get the token. Dependency install scripts, the build
+      # and the tests run without it, here and in .git/config.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: "npm"
+          registry-url: https://npm.pkg.github.com
+          scope: "@deadsetbit"
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+      # shell: bash turns on pipefail, so a registry read that fails stops the run. Without it a
+      # failed read would count as "not published".
+      - name: Read the version
+        id: package
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          published=$(npm view @deadsetbit/peerjs versions --json | node -e '
+            const listed = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (typeof listed !== "string" && !Array.isArray(listed)) {
+              throw new Error("npm view did not return a version list: " + JSON.stringify(listed));
+            }
+            console.log([].concat(listed).includes(process.argv[1]));
+          ' "$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "Version $version at commit $GITHUB_SHA, already published: $published" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # prepublishOnly builds here, on the dry run too.
+      - name: Build, and list what would be published
+        run: npm publish --dry-run --tag reliable-data-channel
+
+      - name: Check the 12 dist files
+        run: |
+          missing=0
+          for file in bundler.cjs bundler.mjs peerjs.js peerjs.min.js serializer.msgpack.mjs types.d.ts; do
+            for built in "dist/$file" "dist/$file.map"; do
+              if [ ! -s "$built" ]; then
+                echo "::error::$built is missing from the build."
+                missing=1
+              fi
+            done
+          done
+          exit "$missing"
+
+      # Only the literal input "false" publishes. --ignore-scripts publishes the dist checked above,
+      # not a second build. A published version can't be replaced, so a rerun after a failed latest
+      # step skips this one.
+      - name: Publish
+        if: ${{ github.event.inputs.dry_run == 'false' && steps.package.outputs.published == 'false' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish --ignore-scripts --tag reliable-data-channel
+
+      - name: Move latest to the version
+        if: ${{ github.event.inputs.dry_run == 'false' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: npm dist-tag add "@deadsetbit/peerjs@$VERSION" latest

@@ -124,14 +124,7 @@ npm test
 
 The Gaming Couch client installs this fork from GitHub Packages and pins one exact version. A version isn't live until the client bumps to it, but a published version can't be replaced, so every one is built from a reviewed `master`.
 
-**Token.** Publishing needs a GitHub personal access token (classic) with `write:packages`. The token in the client's `client/.npmrc` is an install token with only `read:packages`, so it can't publish. Put yours in this checkout's `.npmrc`, which git ignores:
-
-```
-@deadsetbit:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=<token with write:packages>
-```
-
-The first line matters for `npm dist-tag`, which ignores `publishConfig` in `package.json` and would otherwise send the tag to the public npm registry.
+**No personal token.** The `Publish` workflow (`.github/workflows/publish.yml`) publishes with the run's own `GITHUB_TOKEN`. That token can write only the package linked to this repository, and it ends with the run. Anyone with write access to the repository can start the workflow.
 
 **Versions.** Fork versions are `1.5.4-fork.reliable-data-channel.N`. The pull request that changes the code also bumps `version` in `package.json` to the next `N`.
 
@@ -139,16 +132,16 @@ The first line matters for `npm dist-tag`, which ignores `publishConfig` in `pac
 
 1. **Test the branch in the client from a tarball.** Here, run `npm run build && npm pack`. `npm pack` doesn't build, so on its own it packs whatever `dist/` last held, perhaps another branch's. In the client, install it with `npm install --no-save <path to the .tgz>` and run the client's checks. A tarball holds the real package contents, so a missing file shows up here and not after publishing.
 2. **Get the fork pull request reviewed, and merge it** into `master`.
-3. **Publish from a clean `master`:**
+3. **Publish with the `Publish` workflow**, which runs on `master` only and publishes the version in `package.json`. Start it from the Actions tab or with `gh`:
 
    ```bash
-   git switch master && git pull --ff-only && git status --short
-   npm publish --dry-run --tag reliable-data-channel
-   npm publish --tag reliable-data-channel
-   npm dist-tag add @deadsetbit/peerjs@<version> latest
+   gh workflow run publish.yml --repo deadsetbit/peerjs --ref master
+   gh workflow run publish.yml --repo deadsetbit/peerjs --ref master -f dry_run=false
    ```
 
-   `git status --short` must print nothing. The dry run must list all 12 files under `dist/`: `bundler.cjs`, `bundler.mjs`, `peerjs.js`, `peerjs.min.js`, `serializer.msgpack.mjs` and `types.d.ts`, each with its `.map`. `prepublishOnly` runs `npm run build`, which clears `.parcel-cache` and `dist` first, so don't skip it with `--ignore-scripts`. npm needs a `--tag` for a prerelease version; `latest` then moves to the new version so `npm view` and `npm outdated` report it.
+   The first command is a dry run, which is the default: it builds, lists what would be published and checks the 12 files under `dist/` (`bundler.cjs`, `bundler.mjs`, `peerjs.js`, `peerjs.min.js`, `serializer.msgpack.mjs` and `types.d.ts`, each with its `.map`), then stops. Read its file list and version before the second command, which publishes with the `reliable-data-channel` tag and then moves `latest` to the new version, so `npm view` and `npm outdated` report it. Each run's summary names the commit it ran on, so check that both ran on the same one.
+
+   A published version can't be replaced. If the run fails after publishing, start it again: it skips the publish and moves `latest`.
 
 4. **Bump the client** to the exact version, with no `^` or `~`: `"@deadsetbit/peerjs": "<version>"` in `client/package.json`. Then run `npm install` there and open the client pull request.
 
