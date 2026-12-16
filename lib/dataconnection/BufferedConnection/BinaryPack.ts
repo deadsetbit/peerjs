@@ -3,7 +3,8 @@ import logger from "../../logger";
 import type { Peer } from "../../peer";
 import { BufferedConnection } from "./BufferedConnection";
 import { SerializationType } from "../../enums";
-import { pack, type Packable, unpack } from "peerjs-js-binarypack";
+import { type Packable, unpack } from "peerjs-js-binarypack";
+import { pack } from "./exactPack";
 
 export class BinaryPack extends BufferedConnection {
 	private readonly chunker = new BinaryPackChunker();
