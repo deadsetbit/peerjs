@@ -1,5 +1,6 @@
 import { BinaryPackChunker } from "./dataconnection/BufferedConnection/binaryPackChunker";
 import * as BinaryPack from "peerjs-js-binarypack";
+import { pack as exactPack } from "./dataconnection/BufferedConnection/exactPack";
 import { Supports } from "./supports";
 import { validateId } from "./utils/validateId";
 import { randomToken } from "./utils/randomToken";
@@ -65,7 +66,7 @@ export class Util extends BinaryPackChunker {
 	readonly browser = Supports.getBrowser();
 	readonly browserVersion = Supports.getVersion();
 
-	pack = BinaryPack.pack;
+	pack = exactPack;
 	unpack = BinaryPack.unpack;
 
 	/**
