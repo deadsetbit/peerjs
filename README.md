@@ -139,7 +139,7 @@ The Gaming Couch client installs this fork from GitHub Packages and pins one exa
    gh workflow run publish.yml --repo deadsetbit/peerjs --ref master -f dry_run=false
    ```
 
-   The first command is a dry run, which is the default: it builds, lists what would be published and checks the 12 files under `dist/` (`bundler.cjs`, `bundler.mjs`, `peerjs.js`, `peerjs.min.js`, `serializer.msgpack.mjs` and `types.d.ts`, each with its `.map`), then stops. Read its file list and version before the second command, which publishes with the `reliable-data-channel` tag and then moves `latest` to the new version, so `npm view` and `npm outdated` report it. npm needs a tag other than `latest` to publish a prerelease version.
+   The first command is a dry run, which is the default: it builds, lists what would be published and checks the 12 files under `dist/` (`bundler.cjs`, `bundler.mjs`, `peerjs.js`, `peerjs.min.js`, `serializer.msgpack.mjs` and `types.d.ts`, each with its `.map`), then stops. Read its file list and version before the second command, which publishes with the `reliable-data-channel` tag and then moves `latest` to the new version, so `npm view` and `npm outdated` report it. Each run's summary names the commit it ran on, so check that both ran on the same one.
 
    A published version can't be replaced. If the run fails after publishing, start it again: it skips the publish and moves `latest`.
 

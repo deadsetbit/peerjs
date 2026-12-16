@@ -24,8 +24,6 @@ jobs:
   publish:
     name: Publish
     runs-on: ubuntu-latest
-    env:
-      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Refuse a branch other than master
         if: github.ref != 'refs/heads/master'
@@ -33,7 +31,11 @@ jobs:
           echo "::error::Publish runs on master only, and this run is on $GITHUB_REF_NAME."
           exit 1
 
+      # Only the three registry steps below get the token. Dependency install scripts, the build
+      # and the tests run without it, here and in .git/config.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -46,15 +48,25 @@ jobs:
       - run: npm run check
       - run: npm test
 
+      # shell: bash turns on pipefail, so a registry read that fails stops the run. Without it a
+      # failed read would count as "not published".
       - name: Read the version
         id: package
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./package.json').version")
-          published=$(npm view @deadsetbit/peerjs versions --json |
-            node -e 'const versions = [].concat(JSON.parse(require("fs").readFileSync(0, "utf8"))); console.log(versions.includes(process.argv[1]))' "$version")
+          published=$(npm view @deadsetbit/peerjs versions --json | node -e '
+            const listed = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (typeof listed !== "string" && !Array.isArray(listed)) {
+              throw new Error("npm view did not return a version list: " + JSON.stringify(listed));
+            }
+            console.log([].concat(listed).includes(process.argv[1]));
+          ' "$version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "published=$published" >> "$GITHUB_OUTPUT"
-          echo "Version $version, already published: $published" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Version $version at commit $GITHUB_SHA, already published: $published" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # prepublishOnly builds here, on the dry run too.
       - name: Build, and list what would be published
@@ -73,13 +85,18 @@ jobs:
           done
           exit "$missing"
 
-      # --ignore-scripts publishes the dist checked above, not a second build. A published version
-      # can't be replaced, so a rerun after a failed latest step skips this one.
+      # Only the literal input "false" publishes. --ignore-scripts publishes the dist checked above,
+      # not a second build. A published version can't be replaced, so a rerun after a failed latest
+      # step skips this one.
       - name: Publish
-        if: ${{ !inputs.dry_run && steps.package.outputs.published == 'false' }}
+        if: ${{ github.event.inputs.dry_run == 'false' && steps.package.outputs.published == 'false' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm publish --ignore-scripts --tag reliable-data-channel
 
-      # npm needs a tag other than latest to publish a prerelease version, so latest moves after.
       - name: Move latest to the version
-        if: ${{ !inputs.dry_run }}
-        run: npm dist-tag add "@deadsetbit/peerjs@${{ steps.package.outputs.version }}" latest
+        if: ${{ github.event.inputs.dry_run == 'false' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: npm dist-tag add "@deadsetbit/peerjs@$VERSION" latest
