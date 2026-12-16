@@ -2,6 +2,7 @@ import "./setup";
 import { beforeEach, describe, expect, it } from "@jest/globals";
 import { util } from "../lib/util";
 import { BinaryPack } from "../lib/dataconnection/BufferedConnection/BinaryPack";
+import { pack as stockPack, unpack } from "peerjs-js-binarypack";
 import { TextDecoder, TextEncoder } from "util";
 
 class FakePeerConnection {
@@ -74,6 +75,14 @@ describe("BinaryPack doubles", () => {
 			expect(sendOverDataChannel(value)).toEqual([value]);
 		},
 	);
+
+	it("sends NaN as the stock encoder did, never as Infinity", () => {
+		const stockNaN = unpack(stockPack(NaN) as ArrayBuffer);
+
+		expect(Number.isFinite(stockNaN)).toBe(true);
+		expect(util.unpack(util.pack(NaN) as ArrayBuffer)).toBe(stockNaN);
+		expect(sendOverDataChannel(NaN)).toEqual([stockNaN]);
+	});
 
 	it("sends doubles inside objects and arrays unchanged", () => {
 		const stats = {
